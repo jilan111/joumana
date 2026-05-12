@@ -1,0 +1,85 @@
+name: Student ML Workflow
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+
+  quality-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install Checker
+        run: pip install flake8
+
+      - name: Check Code Quality
+        run: flake8 .
+
+  train:
+    runs-on: ubuntu-latest
+    needs: quality-check
+
+    # Run only if commit message contains train
+    if: contains(github.event.head_commit.message, 'train')
+
+    steps:
+      - name: Get Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install Requirements
+        run: pip install -r requirements.txt
+
+      - name: Train Model
+        run: |
+          echo "Training..."
+          python train.py > train.log 2>&1
+
+      - name: Save Logs If Failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: training-logs
+          path: train.log
+
+  evaluate:
+    runs-on: ubuntu-latest
+    needs: train
+
+    steps:
+      - name: Get Code
+        uses: actions/checkout@v4
+
+      - name: Evaluate Model
+        run: |
+          echo "Evaluating..."
+          python evaluate.py
+
+  cleanup:
+    runs-on: ubuntu-latest
+    if: always()
+
+    needs:
+      - quality-check
+      - train
+      - evaluate
+
+    steps:
+      - name: Clean Temp Files
+        run: |
+          echo "Cleaning..."
+          rm -rf temp/
